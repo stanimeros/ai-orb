@@ -35,7 +35,7 @@ again until it looks right: the blue grid must lie flat on the desk. `render` re
 | drag, wheel, `0` | orbit, zoom, reset the camera |
 | `R` | slow camera drift on or off |
 | `H` | hide the interface |
-| `C` | colour: ember, gold, arc (blue), nova (magenta), void (violet), toxic (green) |
+| `C` | colour: ember, amber, rose, gold, arc (blue), nova (magenta), void (violet), toxic (green) |
 | `F` `P` | fullscreen, pause |
 
 The sliders at the bottom right scale the live values. `?t=9&timeline=0:gather,8:burst` in the address draws one fixed moment.
@@ -51,9 +51,17 @@ In `out/<clip>/`, at the clip's own frame rate, short side 1080:
 | `footage_lit.mp4` | with `--lit`: the footage with the orb's light and shadow but no orb. The layer on top of it gives the composite, so you can put titles in between |
 | `camera.json` | view and projection matrices per frame, in orb units |
 
-A timeline is a list of `seconds:event`, with the events `gather`, `agitated`, `idle`, `burst` and `dissolve`. Negative times
+A timeline is a list of `seconds:event`, with the events `gather`, `hatch` (slow, stays half-born), `agitated`, `idle`, `burst` and `dissolve`. Negative times
 happen before the clip starts; the default `-6:gather` has the orb there from the first frame. A burst first pulls in and
-goes off 0.38 s after its time. See `./orb render --help` for the look: `--palette`, `--spill`, `--dim`, `--ash`, `--bloom`, `--grain`...
+goes off 0.38 s after its time.
+
+With `--audio sound.wav` the orb moves to a sound: the bass makes it swell and glow, the upper voice pushes its dust outwards.
+The sound is not added to the video.
+
+`--shape` picks what the dust becomes: `orb` (the ball), `veil` (ribbons chasing one another around an empty middle) or
+`threads` (hair-thin lines with beads of light, fanning out of a few knots that each move on their own).
+
+See `./orb render --help` for the look: `--palette`, `--spill`, `--shadow`, `--dim`, `--ash`, `--bloom`, `--grain`...
 
 ## How to film
 

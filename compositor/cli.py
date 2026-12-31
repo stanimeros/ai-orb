@@ -57,7 +57,7 @@ def prepare(args):
     s, stats, fps = load(d)
     saved = d / "settings.json"
     cfg = json.loads(saved.read_text()) if saved.exists() else {}
-    defaults = dict(desk=None, frame=0, height=1.1, size=0.34, palette="ember", spill=1.0, dim=0.1, ash=0.15, bloom=1.0, soften=0.5, grain=1.0, seed=7)
+    defaults = dict(desk=None, frame=0, height=1.1, size=0.34, palette="ember", spill=1.0, dim=0.1, ash=0.15, bloom=1.0, soften=0.5, grain=1.0, seed=7, tendrils=0.0, body=1.0, shadow=0.34, shape="orb")
     for k, v in defaults.items():
         given = getattr(args, k)
         cfg[k] = given if given is not None else cfg.get(k, v)
@@ -74,9 +74,9 @@ def prepare(args):
         print("warning: few points on this surface, check that the grid in the preview lies flat on the desk")
     frames = [f for i, f in zip(range(cfg["frame"] + 1), read_frames(d / "footage.mp4"))]
     ref = frames[-1]
-    orb = lambda timeline: OrbRenderer(s["size"], timeline, anchor["floor"], cfg["palette"], ambient_near(ref, cfg["desk"]),
-                                       cfg["ash"], cfg["bloom"], seed=cfg["seed"])
-    comp = Compositor(s, anchor, [ref], cfg["spill"], cfg["dim"], cfg["soften"], cfg["grain"])
+    orb = lambda timeline, audio=None: OrbRenderer(s["size"], timeline, anchor["floor"], cfg["palette"], ambient_near(ref, cfg["desk"]),
+                                       cfg["ash"], cfg["bloom"], seed=cfg["seed"], audio=audio, tendrils=cfg["tendrils"], body=cfg["body"], shape=cfg["shape"])
+    comp = Compositor(s, anchor, [ref], cfg["spill"], cfg["dim"], cfg["soften"], cfg["grain"], cfg["shadow"])
     return d, s, stats, fps, cfg, anchor, orb, comp
 
 
@@ -89,7 +89,7 @@ def cmd_preview(args):
 def cmd_render(args):
     d, s, stats, fps, cfg, anchor, orb, comp = prepare(args)
     began = time.time()
-    done = render(d / "footage.mp4", s, anchor, fps, d, orb(args.timeline), comp, args.layer, args.lit, args.samples, args.shutter)
+    done = render(d / "footage.mp4", s, anchor, fps, d, orb(args.timeline, args.audio), comp, args.layer, args.lit, args.samples, args.shutter)
     track = {
         "note": "Units: orb radii. Origin: orb centre, +Y up. OpenGL matrices, row-major: clip = projection * view * point.",
         "size": s["size"], "fps": float(fps), "floor": anchor["floor"], "settings": cfg, "timeline": args.timeline, "solve": stats,
@@ -125,7 +125,7 @@ def main():
         c.add_argument("--frame", type=int, help="frame --desk and --size refer to (0)")
         c.add_argument("--height", type=float, help="orb centre above the desk, in orb diameters (1.1)")
         c.add_argument("--size", type=float, help="orb diameter as a share of the frame width (0.34)")
-        c.add_argument("--palette", choices=["ember", "gold", "arc", "nova", "void", "toxic"], help="(ember)")
+        c.add_argument("--palette", choices=["ember", "amber", "rose", "gold", "arc", "nova", "void", "toxic"], help="(ember)")
         c.add_argument("--spill", type=float, help="light on the desk, 0 = none (1)")
         c.add_argument("--dim", type=float, help="how much the footage darkens while the orb burns (0.1)")
         c.add_argument("--ash", type=float, help="brightness of the unlit dust (0.15)")
@@ -133,9 +133,14 @@ def main():
         c.add_argument("--soften", type=float, help="blur in px to match the lens (0.5)")
         c.add_argument("--grain", type=float, help="grain relative to the footage's own (1)")
         c.add_argument("--seed", type=int, help="another number, another orb (7)")
+        c.add_argument("--shape", choices=["orb", "veil", "threads"], help="veil: ribbons of dust travelling around an empty middle; threads: thin lines fanning out of a few knots that move on their own (orb)")
+        c.add_argument("--tendrils", type=float, help="long arms of dust that reach out of the orb, 0..1 (0)")
+        c.add_argument("--body", type=float, help="how solid the orb is, lower = you see through it (1)")
+        c.add_argument("--shadow", type=float, help="shadow on the desk (0.34)")
         if name == "render":
-            c.add_argument("--timeline", default="-6:gather", help="seconds:event list; events: gather, agitated, burst, dissolve, idle. "
+            c.add_argument("--timeline", default="-6:gather", help="seconds:event list; events: gather, hatch (slow, stays half-born), agitated, burst, dissolve, idle. "
                            "Negative times happen before the clip starts. Write it as --timeline='-6:gather 2:burst'")
+            c.add_argument("--audio", help="a sound the orb moves to (starts with the clip; it is not added to the video)")
             c.add_argument("--layer", choices=["prores", "webm", "none"], default="prores", help="orb with alpha")
             c.add_argument("--lit", action="store_true", help="also write the footage with the orb's light but without the orb")
             c.add_argument("--samples", type=int, default=8, help="motion blur samples")

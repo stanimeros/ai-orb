@@ -6,6 +6,8 @@ import * as S from './shaders.js';
 
 export const PALETTES = {
   ember: { cool: [1.0, 0.075, 0.02], warm: [1.0, 0.3, 0.05], hot: [1.0, 0.78, 0.45] },
+  amber: { cool: [0.92, 0.15, 0.03],  warm: [1.0, 0.41, 0.08], hot: [1.0, 0.84, 0.53] },
+  rose:  { cool: [0.6, 0.3, 0.27],  warm: [1.0, 0.56, 0.32], hot: [1.0, 0.89, 0.72] },
   gold:  { cool: [0.8, 0.24, 0.04],  warm: [1.0, 0.5, 0.12],  hot: [1.0, 0.88, 0.6] },
   arc:   { cool: [0.03, 0.2, 1.0],   warm: [0.06, 0.62, 1.0], hot: [1.0, 0.86, 0.62] },
   nova:  { cool: [0.36, 0.07, 1.0],  warm: [1.0, 0.24, 0.16], hot: [1.0, 0.8, 0.42] },
@@ -50,7 +52,7 @@ export class Orb {
     this.u = {
       uFlow: u(makeFlowTexture(seed)),
       uTurb: u(0), uSpike: u(0), uHeat: u(0), uLight: u(0), uForm: u(0), uSpin: u(0), uFlowT: u(0),
-      uSqueeze: u(0), uBurstAge: u(-1), uFlash: u(0), uFloor: u(2), uDensity: u(1), uJitter: u(0),
+      uSqueeze: u(0), uTendrils: u(0), uReach: u(0), uBody: u(1), uVeil: u(0), uBurstAge: u(-1), uFlash: u(0), uFloor: u(2), uDensity: u(1), uJitter: u(0),
       uAmbient: u(new THREE.Vector3(1, 1, 1)), uExposeAsh: u(0.03),
       uCool: u(new THREE.Vector3()), uWarm: u(new THREE.Vector3()), uHot: u(new THREE.Vector3()),
       uEye: u(new THREE.Vector3()), uFocal: u(1), uSide: u(0),
@@ -119,7 +121,7 @@ export class Orb {
     const u = this.u;
     u.uTurb.value = p.turb; u.uSpike.value = p.spike; u.uHeat.value = p.heat; u.uLight.value = p.light;
     u.uForm.value = p.form; u.uSpin.value = p.spin; u.uFlowT.value = p.flowT;
-    u.uSqueeze.value = p.squeeze; u.uBurstAge.value = p.burstAge; u.uFlash.value = p.flash;
+    u.uSqueeze.value = p.squeeze; u.uBurstAge.value = p.burstAge; u.uFlash.value = p.flash; u.uReach.value = p.reach;
     u.uShock.value = p.burstAge > 0 && p.burstAge < 4 ? 0.9 + 4 * (1 - Math.exp(-p.burstAge * 2.1)) : 0;
   }
 

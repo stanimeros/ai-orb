@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 from .anchor import orb_camera
 from .solve import between
+from .sound import listen
 from .video import H264, PRORES, VP9, ClipError, Writer, read_frames
 
 DIST = Path(__file__).parent.parent / "web" / "dist"
@@ -20,12 +21,13 @@ GAMMA = 2.2
 class OrbRenderer:
     """The simulator's renderer, one frame at a time. Use as a context manager."""
 
-    def __init__(self, size, timeline, floor, palette="ember", ambient=(1, 1, 1), ash=0.15, bloom=1.0, count=None, seed=7):
+    def __init__(self, size, timeline, floor, palette="ember", ambient=(1, 1, 1), ash=0.15, bloom=1.0, count=None, seed=7, audio=None, tendrils=0.0, body=1.0, shape="orb"):
         if not (DIST / "index.html").exists():
             raise ClipError("The web part is not built. Run ./setup.sh first.")
         events = [(float(t), kind) for t, kind in (e.split(":") for e in timeline.replace(",", " ").split())]
         self.lead = max(0.0, -min(t for t, _ in events))  # events before 0 happen before the clip starts
-        self.setup = dict(width=size[0], height=size[1], floor=floor, ambient=list(ambient), ash=ash, bloom=bloom,
+        self.setup = dict(width=size[0], height=size[1], floor=floor, ambient=list(ambient), ash=ash, bloom=bloom, tendrils=tendrils, body=body, shape=shape,
+                          sound=listen(audio, self.lead) if audio else None,
                           timeline=" ".join(f"{t + self.lead}:{kind}" for t, kind in events))
         self.query = f"offline&palette={palette}&seed={seed}" + (f"&count={count}" if count else "")
         self.size, self.frames = size, {}
@@ -81,9 +83,9 @@ class OrbRenderer:
 class Compositor:
     """Puts one orb frame over one footage frame. Everything here is display-referred, like any video editor."""
 
-    def __init__(self, solved, anchor, first_frames, spill=1.0, dim=0.1, soften=0.5, grain=1.0):
+    def __init__(self, solved, anchor, first_frames, spill=1.0, dim=0.1, soften=0.5, grain=1.0, shadow=0.34):
         self.s, self.a = solved, anchor
-        self.spill, self.dim, self.soften = spill, dim, soften
+        self.spill, self.dim, self.soften, self.shadow = spill, dim, soften, shadow
         w, h = solved["size"]
         gray = np.stack([cv2.cvtColor(f, cv2.COLOR_RGB2GRAY).astype(np.float32) for f in first_frames])
         # sensor noise left in the footage, from the fine residue of flat areas; and its black level
@@ -110,8 +112,11 @@ class Compositor:
         gain = self.spill * light["light"] * (1.3 * (floor * floor / r2) ** 1.5 * min(1.0, 2.2 / floor) + 0.10 / (1 + near ** 2))
         tint = 0.5 * np.array(light["warm"]) + 0.3 * np.array(light["hot"]) + 0.2 * np.array(light["cool"])
         formed = min(1.0, light["light"])
-        shadow = 1 - 0.34 * formed * np.exp(-(p[..., 0] ** 2 + p[..., 2] ** 2) / 1.6) * (d[..., 1] < -1e-3)
-        m = (1 - self.dim * formed) * shadow[..., None] * (1 + gain[..., None] * tint)
+        under = np.exp(-((p[..., 0] ** 2 + p[..., 2] ** 2) / 1.3) ** 1.4) * (d[..., 1] < -1e-3)
+        # its own light falls around the shadow, not into it: the shadow must not come and go with the glow
+        solid = min(1.0, light["form"] * 1.15) ** 2
+        glow = 1 + (gain * (1 - min(1.0, 2 * self.shadow) * solid * under))[..., None] * tint
+        m = (1 - self.dim * formed) * (1 - self.shadow * solid * under)[..., None] * glow
         return m.astype(np.float32)
 
     def _shock(self, plate, i, age):
