@@ -270,6 +270,8 @@ def solve(plate, log=print):
         raise ClipError(f"Only {share:.0%} of the frames could be solved. Film slower and keep the desk in view throughout, "
                         "or cut the clip with --start / --duration.")
     R, t = fill_gaps(poses)
+    tracks = [(np.array([good[i] for i in ids]).reshape(-1, 3), x) for ids, x in used]
+    R, t = steady(R, t, K, tracks)
     X = np.array([p.xyz for p in model.points3D.values() if p.error < 1.5 and p.track.length() >= 3])
     centers = -np.einsum("nji,nj->ni", R, t)
     depth = np.median(np.linalg.norm(X - np.median(centers, 0), axis=1))
@@ -292,8 +294,82 @@ def solve(plate, log=print):
         warnings.append("Little sideways movement: the orb's depth is uncertain. A wider arc gives a firmer lock.")
     if blurred.mean() > 0.1:
         warnings.append(f"{blurred.mean():.0%} of the frames are motion-blurred. Film slower or with more light.")
-    tracks = [(np.array([good[i] for i in ids]).reshape(-1, 3), x) for ids, x in used]
     return {"size": size, "K": K, "R": R, "t": t, "solved": solved, "points": X, "tracks": tracks, "stats": stats, "warnings": warnings}
+
+
+def shakiness(tracks, reach=15):
+    """How much the picture's speed changes at each frame, in px: what the hand really did, straight from the tracks."""
+    jump = np.full(len(tracks), np.nan)
+    for i in range(1, len(tracks) - 1):
+        (A, a), (B, b), (C, c) = tracks[i - 1:i + 2]
+        ab, ia, ib = np.intersect1d(A[:, 0], B[:, 0], return_indices=True)
+        _, k, ic = np.intersect1d(ab, C[:, 0], return_indices=True)
+        if len(k) >= 20:
+            jump[i] = np.linalg.norm(np.median(a[ia[k]] - 2 * b[ib[k]] + c[ic], 0))
+    jump = np.where(np.isnan(jump), np.nanmedian(jump) if np.isfinite(jump).any() else 1.0, jump)
+    near = np.pad(jump, reach, mode="edge")
+    return np.array([np.sqrt((near[i:i + 2 * reach + 1] ** 2).mean()) for i in range(len(jump))])
+
+
+def steady(R, t, K, tracks, rounds=12):
+    """All poses together: each still has to explain its own picture, but a hand does not jump from frame to frame.
+
+    Posed alone, a frame with few or badly spread points can trade a step sideways for a turn: the picture hardly tells the
+    difference, the orb floating in front of it does. How much shake is allowed is measured in the clip itself.
+    """
+    n, f, R, C = len(R), K[0], R.copy(), -np.einsum("nji,nj->ni", R, t)
+    depth = np.median(np.concatenate([(X @ R[i].T + t[i])[:, 2] for i, (X, _) in enumerate(tracks) if len(X)]))
+    unit = np.diag(np.r_[np.full(3, f), np.full(3, f / depth)]) ** 2
+    hand = np.maximum(0.1, 1.5 * shakiness(tracks))
+    for _ in range(rounds):
+        A, b = np.zeros((n, 3, 6, 6)), np.zeros((n, 6))  # blocks (i, i), (i, i + 1), (i, i + 2)
+        for i, (X, x) in enumerate(tracks):
+            if len(X) < 8:
+                continue
+            P = (X - C[i]) @ R[i].T
+            u = P[:, :2] / P[:, 2:]
+            r2 = (u ** 2).sum(1)
+            e = (u * (1 + K[3] * r2[:, None])) * f + K[1:3] - x
+            size = np.linalg.norm(e, axis=1)
+            w = 1 / (1 + (size / max(0.5, 2 * np.median(size))) ** 2) ** 2
+            w *= min(1.0, 80 / w.sum()) / max(0.15, np.median(size)) ** 2  # neighbours err together: many points are not that many opinions
+            z = 1 / P[:, 2]
+            D = np.zeros((len(X), 2, 3))
+            D[:, 0, 0] = D[:, 1, 1] = f * z * (1 + K[3] * r2)
+            D[:, 0, 2], D[:, 1, 2] = -D[:, 0, 0] * u[:, 0], -D[:, 1, 1] * u[:, 1]
+            turn = np.zeros((len(X), 3, 3))
+            turn[:, 0, 1], turn[:, 0, 2], turn[:, 1, 2] = P[:, 2], -P[:, 1], P[:, 0]
+            turn -= turn.transpose(0, 2, 1)
+            J = np.concatenate([D @ turn, -D @ R[i]], 2)
+            A[i, 0] += np.einsum("n,nka,nkb->ab", w, J, J)
+            b[i] -= np.einsum("n,nka,nk->a", w, J, e)
+        speed = np.array([np.r_[cv2.Rodrigues(R[i + 1] @ R[i].T)[0][:, 0], C[i + 1] - C[i]] for i in range(n - 1)])
+        for i in range(1, n - 1):
+            S = unit / hand[i] ** 2
+            g = S @ (speed[i] - speed[i - 1])
+            for k, c in ((-1, 1), (0, -2), (1, 1)):
+                b[i + k] -= c * g
+                for m, d in ((-1, 1), (0, -2), (1, 1)):
+                    if m >= k:
+                        A[i + k, m - k] += c * d * S
+        # block elimination, then back
+        for i in range(n):
+            A[i, 0] += 1e-6 * np.diag(np.diag(A[i, 0]))
+            for k in (1, 2):
+                if i + k < n:
+                    L = np.linalg.solve(A[i, 0], A[i, k]).T
+                    for m in range(k, 3):
+                        if i + m < n:
+                            A[i + k, m - k] -= L @ A[i, m]
+                    b[i + k] -= L @ b[i]
+        step = np.zeros((n, 6))
+        for i in range(n - 1, -1, -1):
+            step[i] = np.linalg.solve(A[i, 0], b[i] - sum(A[i, k] @ step[i + k] for k in (1, 2) if i + k < n))
+            R[i] = cv2.Rodrigues(step[i, :3])[0] @ R[i]
+        C += step[:, 3:]
+        if np.abs(step[:, :3]).max() * f < 0.01 and np.abs(step[:, 3:]).max() * f / depth < 0.01:
+            break
+    return R, -np.einsum("nij,nj->ni", R, C)
 
 
 def fill_gaps(poses):

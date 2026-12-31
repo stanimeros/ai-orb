@@ -57,7 +57,7 @@ def prepare(args):
     s, stats, fps = load(d)
     saved = d / "settings.json"
     cfg = json.loads(saved.read_text()) if saved.exists() else {}
-    defaults = dict(desk=None, frame=0, height=1.1, size=0.34, palette="ember", spill=1.0, dim=0.1, ash=0.15, bloom=1.0, soften=0.5, grain=1.0, seed=7, tendrils=0.0, body=1.0, shadow=0.34, shape="orb")
+    defaults = dict(desk=None, frame=0, height=1.1, size=0.34, palette="ember", spill=1.0, dim=0.1, ash=0.15, bloom=1.0, soften=0.5, grain=1.0, seed=7, tendrils=0.0, body=1.0, shadow=0.34, shape="orb", ease=0.0)
     for k, v in defaults.items():
         given = getattr(args, k)
         cfg[k] = given if given is not None else cfg.get(k, v)
@@ -75,7 +75,7 @@ def prepare(args):
     frames = [f for i, f in zip(range(cfg["frame"] + 1), read_frames(d / "footage.mp4"))]
     ref = frames[-1]
     orb = lambda timeline, audio=None: OrbRenderer(s["size"], timeline, anchor["floor"], cfg["palette"], ambient_near(ref, cfg["desk"]),
-                                       cfg["ash"], cfg["bloom"], seed=cfg["seed"], audio=audio, tendrils=cfg["tendrils"], body=cfg["body"], shape=cfg["shape"])
+                                       cfg["ash"], cfg["bloom"], seed=cfg["seed"], audio=audio, tendrils=cfg["tendrils"], body=cfg["body"], shape=cfg["shape"], ease=cfg["ease"])
     comp = Compositor(s, anchor, [ref], cfg["spill"], cfg["dim"], cfg["soften"], cfg["grain"], cfg["shadow"])
     return d, s, stats, fps, cfg, anchor, orb, comp
 
@@ -136,6 +136,7 @@ def main():
         c.add_argument("--shape", choices=["orb", "veil", "threads"], help="veil: ribbons of dust travelling around an empty middle; threads: thin lines fanning out of a few knots that move on their own (orb)")
         c.add_argument("--tendrils", type=float, help="long arms of dust that reach out of the orb, 0..1 (0)")
         c.add_argument("--body", type=float, help="how solid the orb is, lower = you see through it (1)")
+        c.add_argument("--ease", type=float, help="seconds of smoothing on --audio: 0 follows every hit, 0.5 and up is calm (0)")
         c.add_argument("--shadow", type=float, help="shadow on the desk (0.34)")
         if name == "render":
             c.add_argument("--timeline", default="-6:gather", help="seconds:event list; events: gather, hatch (slow, stays half-born), agitated, burst, dissolve, idle. "

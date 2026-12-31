@@ -56,7 +56,7 @@ happen before the clip starts; the default `-6:gather` has the orb there from th
 goes off 0.38 s after its time.
 
 With `--audio sound.wav` the orb moves to a sound: the bass makes it swell and glow, the upper voice pushes its dust outwards.
-The sound is not added to the video.
+`--ease 0.8` smooths that out until it only breathes. The sound is not added to the video.
 
 `--shape` picks what the dust becomes: `orb` (the ball), `veil` (ribbons chasing one another around an empty middle) or
 `threads` (hair-thin lines with beads of light, fanning out of a few knots that each move on their own).
@@ -90,7 +90,9 @@ grains are drawn behind and in front of it, with premultiplied alpha, so dark du
 
 **Solve.** Corners are followed through every frame with forward-backward checked KLT. COLMAP builds the 3D model on up to 60
 keyframes from those tracks, from several starting points, because a flat desk allows wrong solutions that look right.
-Every frame is then posed against the 3D points on its own. Nothing is smoothed, so the orb cannot lag behind the picture.
+Every frame is then posed against the 3D points, first on its own, then all together: a hand does not jump from frame to
+frame, so moments with few details do not make the orb tremble. How much shake is allowed is measured in the clip itself, and
+it looks both ways in time, so the orb does not lag behind the picture.
 The desk is the plane that fits the points around your pixel.
 
 **Composite.** The orb is rendered with sub-frame camera positions for motion blur. The footage gets its light, a soft shadow, a
@@ -103,8 +105,8 @@ solves it and measures where the orb lands:
 
 | Clip | Orb centre, median / worst | Frame-to-frame jitter | Size |
 |---|---|---|---|
-| Clear texture | 0.2 / 0.3 px | 0.02 px | 0.03% |
-| Faint texture, strong noise | 1.7 / 4.4 px, a slow drift | 0.09 px | 0.2% |
+| Clear texture | 0.1 / 0.3 px | 0.02 px | 0.03% |
+| Faint texture, strong noise | 1.7 / 4.4 px, a slow drift | 0.08 px | 0.2% |
 
 It also checks that a pure pan and a featureless clip are refused.
 

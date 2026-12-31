@@ -21,13 +21,13 @@ GAMMA = 2.2
 class OrbRenderer:
     """The simulator's renderer, one frame at a time. Use as a context manager."""
 
-    def __init__(self, size, timeline, floor, palette="ember", ambient=(1, 1, 1), ash=0.15, bloom=1.0, count=None, seed=7, audio=None, tendrils=0.0, body=1.0, shape="orb"):
+    def __init__(self, size, timeline, floor, palette="ember", ambient=(1, 1, 1), ash=0.15, bloom=1.0, count=None, seed=7, audio=None, tendrils=0.0, body=1.0, shape="orb", ease=0.0):
         if not (DIST / "index.html").exists():
             raise ClipError("The web part is not built. Run ./setup.sh first.")
         events = [(float(t), kind) for t, kind in (e.split(":") for e in timeline.replace(",", " ").split())]
         self.lead = max(0.0, -min(t for t, _ in events))  # events before 0 happen before the clip starts
         self.setup = dict(width=size[0], height=size[1], floor=floor, ambient=list(ambient), ash=ash, bloom=bloom, tendrils=tendrils, body=body, shape=shape,
-                          sound=listen(audio, self.lead) if audio else None,
+                          sound=listen(audio, self.lead, ease) if audio else None,
                           timeline=" ".join(f"{t + self.lead}:{kind}" for t, kind in events))
         self.query = f"offline&palette={palette}&seed={seed}" + (f"&count={count}" if count else "")
         self.size, self.frames = size, {}

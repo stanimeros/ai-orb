@@ -72,13 +72,13 @@ void main() {
 
   if (uVeil > 1.5) {                     // threads: hair-thin lines fanning out of a few knots, each knot alive on its own
     arm = 1.;
-    float T = uFlowT * .6, line = floor(R.w * 430.), k = floor(fract(line * .61803) * 5.);
+    float T = uFlowT * .42, line = floor(R.w * 430.), k = floor(fract(line * .61803) * 5.);
     vec4 h = fract(sin(vec4(line * 12.9 + 1.7, line * 78.2 + 3.1, line * 37.7 + 5.3, line * 51.3 + 8.9)) * 43758.5453);
     vec4 q = fract(sin(vec4(k * 91.7 + 2.1, k * 47.3 + 6.7, k * 23.9 + 1.3, k * 67.1 + 4.4)) * 43758.5453);
     // where the knot sits: five separate slow walks over a soft shell
     vec3 knot = normalize(hashDir(k * 7.3 + 5.) + .95 * vec3(sin(T * (.5 + .5 * q.x) + q.y * 40.), .8 * sin(T * (.45 + .5 * q.y) + q.z * 40.), sin(T * (.4 + .5 * q.z) + q.x * 40.)));
     float own = .5 + .5 * sin(T * (.7 + .8 * q.w) + q.x * 50.);        // how open its fan is right now
-    float shiver = pow(.5 + .5 * sin(T * (.9 + .6 * q.z) + q.w * 50.), 10.); // and now and then it trembles, alone
+    float warm = pow(.5 + .5 * sin(T * (.9 + .6 * q.z) + q.w * 50.), 4.);    // and now and then it glows up, alone
     vec3 u = normalize(cross(knot, vec3(.31, .9, .27))), v = cross(knot, u);
     bool feeler = h.w < .035;                                          // a few lines leave the shell and come back
     float bead = step(.955, R.y), s = bead > .5 ? 1. - floor(R.z * 3.) * .03 : R.x;
@@ -93,7 +93,7 @@ void main() {
       float open = (.35 + 1.25 * pow(h.y, .7)) * (.45 + .75 * own) * (.93 + .07 * sway) * s;
       az += .55 * s * s * (h.z - .3) + .1 * sway * s;
       vec3 d = knot * cos(open) + (u * cos(az) + v * sin(az)) * sin(open);
-      p = d * shell * (1. + .16 * s * s * (h.z - .4)) + knot * .05 * shiver * sin(T * 30. + s * 5.) ;
+      p = d * shell * (1. + .16 * s * s * (h.z - .4));
       p += field(p * .3 + vec3(0., T * .06, q.x)).xyz * .16 * s;
       fade = .35 + .65 * pow(1. - s, 1.5);
       if (bead > .5) fade = step(.68, h.z);
@@ -103,7 +103,7 @@ void main() {
     age = s; dir = normalize(p + 1e-3);
     size = bead > .5 ? mix(.007, .013, h.x) : .0029;
     alpha = bead > .5 ? .5 : .22;
-    heat = bead > .5 ? .8 + .4 * shiver : .4 + .5 * exp(-s * 7.) + .3 * shiver;
+    heat = bead > .5 ? .8 + .3 * warm : .4 + .5 * exp(-s * 7.) + .25 * warm;
   } else if (uVeil > .5) {               // veil: a few open ribbons, each on its own slow loop, chasing one another
     arm = 1.;
     float id = floor(fract(R.w * 101.7) * 7.), T = uFlowT * .28;
@@ -203,7 +203,7 @@ void main() {
     float kick = (1. - exp(-b * 7.)) * exp(-b * 1.15) * step(0., uBurstAge);
     p += (d + field(p * .27).xyz * .7) * kick * (.12 + 2.3 * pow(R.w, 2.5));
   }
-  p *= 1. - .3 * uSqueeze;
+  p *= 1. - (uVeil > .5 ? .1 : .3) * uSqueeze;
   if (uVeil < .5) p = spun(uSpin * (kind < 1.5 ? 1. - .45 * abs(dir.y) : .6)) * p;
 
   // forming: dust is pulled off the surface below in ropes that spiral in and climb into the sphere
