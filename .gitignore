@@ -1,0 +1,12 @@
+.venv/
+node_modules/
+dist/
+out/
+__pycache__/
+.DS_Store
+*.mp4
+*.mov
+*.MOV
+*.webm
+*.heic
+*.npz

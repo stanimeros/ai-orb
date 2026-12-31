@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Orb</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <svg id="reticle" viewBox="-200 -200 400 400"></svg>
+  <header>
+    <div><h1>AI Orb</h1><p>Particle field simulator</p></div>
+    <dl>
+      <div><dt>Grains</dt><dd id="grains"></dd></div>
+      <div><dt>Frames / s</dt><dd id="fps">–</dd></div>
+      <div><dt>Time</dt><dd id="time"></dd></div>
+    </dl>
+  </header>
+  <footer>
+    <nav id="states"></nav>
+    <figure><canvas id="trace" width="720" height="112"></canvas><figcaption>Energy <b id="energy"></b></figcaption></figure>
+    <div id="knobs"></div>
+  </footer>
+</div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
