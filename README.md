@@ -35,7 +35,7 @@ again until it looks right: the blue grid must lie flat on the desk. `render` re
 | drag, wheel, `0` | orbit, zoom, reset the camera |
 | `R` | slow camera drift on or off |
 | `H` | hide the interface |
-| `C` | colour: ember, void, toxic |
+| `C` | colour: ember, gold, arc (blue), nova (magenta), void (violet), toxic (green) |
 | `F` `P` | fullscreen, pause |
 
 The sliders at the bottom right scale the live values. `?t=9&timeline=0:gather,8:burst` in the address draws one fixed moment.

@@ -125,7 +125,7 @@ def main():
         c.add_argument("--frame", type=int, help="frame --desk and --size refer to (0)")
         c.add_argument("--height", type=float, help="orb centre above the desk, in orb diameters (1.1)")
         c.add_argument("--size", type=float, help="orb diameter as a share of the frame width (0.34)")
-        c.add_argument("--palette", choices=["ember", "void", "toxic"], help="(ember)")
+        c.add_argument("--palette", choices=["ember", "gold", "arc", "nova", "void", "toxic"], help="(ember)")
         c.add_argument("--spill", type=float, help="light on the desk, 0 = none (1)")
         c.add_argument("--dim", type=float, help="how much the footage darkens while the orb burns (0.1)")
         c.add_argument("--ash", type=float, help="brightness of the unlit dust (0.15)")
