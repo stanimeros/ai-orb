@@ -1,6 +1,8 @@
 """Camera solve: sub-pixel KLT tracks → COLMAP on keyframes → pose of every frame against the 3D points."""
+import os
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -8,9 +10,6 @@ import numpy as np
 import pycolmap
 
 from .video import ClipError, read_frames
-
-pycolmap.logging.alsologtostderr = False
-pycolmap.logging.minloglevel = 2  # errors only
 
 MAX_TRACKS = 1800
 MAX_KEYFRAMES = 60
@@ -145,7 +144,9 @@ def _map(frames, keys, size, focal):
         maps = {}
         for angle in (8.0, 4.0, 2.0, 1.0):
             opts.mapper.init_min_tri_angle = angle
+            opts.mapper.filter_min_tri_angle = opts.triangulation.min_angle = min(1.5, angle / 4)
             maps = pycolmap.incremental_mapping(tmp / "db.db", tmp, tmp, opts)
+            maps = {k: m for k, m in maps.items() if m.num_points3D() >= 60}
             if maps:
                 break
     if not maps:
@@ -156,6 +157,19 @@ def _map(frames, keys, size, focal):
     ba.print_summary = False
     pycolmap.bundle_adjustment(model, ba)
     return model
+
+
+@contextmanager
+def _quiet():
+    """COLMAP logs every step to stderr whatever its settings say."""
+    saved, null = os.dup(2), os.open(os.devnull, os.O_WRONLY)
+    os.dup2(null, 2)
+    try:
+        yield
+    finally:
+        os.dup2(saved, 2)
+        os.close(saved)
+        os.close(null)
 
 
 def _best_map(frames, keys, size):
@@ -204,7 +218,8 @@ def solve(plate, log=print):
             "Move the phone itself sideways, 20-40 cm around the desk, instead of panning.")
 
     log("Solving")
-    model = _best_map(frames, keys, size)
+    with _quiet():
+        model = _best_map(frames, keys, size)
     if model is None:
         raise ClipError("The camera path could not be solved. Usual causes: motion blur, a mostly moving picture, "
                         "or too little sideways movement. Film slower, with more light and a longer sideways arc.")

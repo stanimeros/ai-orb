@@ -95,8 +95,8 @@ solves it and measures where the orb lands:
 
 | Clip | Orb centre, median / worst | Frame-to-frame jitter | Size |
 |---|---|---|---|
-| Clear texture | 0.3 / 0.4 px | 0.02 px | 0.04% |
-| Faint texture, strong noise | 2.1 / 4.7 px, a slow drift | 0.10 px | 0.2% |
+| Clear texture | 0.2 / 0.3 px | 0.02 px | 0.03% |
+| Faint texture, strong noise | 1.7 / 4.4 px, a slow drift | 0.09 px | 0.2% |
 
 It also checks that a pure pan and a featureless clip are refused.
 
