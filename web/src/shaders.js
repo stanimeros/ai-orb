@@ -45,6 +45,7 @@ in vec4 aHome;   // xyz: direction it is born in, w: kind
 uniform mat4 uView, uProj;
 uniform vec3 uEye;
 uniform float uSide, uFocal, uFloor, uDensity, uExposeAsh;
+uniform float uCast; // > 0: draw the shadow seen from above instead, this many orb radii from the middle to the edge
 uniform vec3 uAmbient;
 out vec4 vColor;
 
@@ -104,6 +105,14 @@ void main() {
     size = bead > .5 ? mix(.007, .013, h.x) : .0029;
     alpha = bead > .5 ? .5 : .22;
     heat = bead > .5 ? .8 + .3 * warm : .4 + .5 * exp(-s * 7.) + .25 * warm;
+    // see-through: fewer and fainter lines, while knots and beads keep their light
+    float thin = 1. - uBody;
+    if (bead < .5) {
+      float knotty = exp(-s * 9.);
+      fade *= mix(1., .3 + .7 * knotty, thin);
+      alpha *= mix(1., .25, thin);
+    }
+    if (!feeler && fract(h.y * 57.3 + h.z * 31.1) < .5 * thin) fade = 0.;
   } else if (uVeil > .5) {               // veil: a few open ribbons, each on its own slow loop, chasing one another
     arm = 1.;
     float id = floor(fract(R.w * 101.7) * 7.), T = uFlowT * .28;
@@ -225,6 +234,16 @@ void main() {
     heat *= .3 + .7 * e + 2.2 * air * step(.8, fract(R.y * 17.)) ;
   }
 
+  if (uCast > 0.) {                      // what this grain takes from the light above it
+    gl_Position = vec4(p.x / uCast, p.z / uCast, 0., 1.);
+    gl_PointSize = 2.5;
+    // a line's shadow does not get weaker because the line glows less
+    float solid = arm > .5 && uVeil > 1.5 ? (size > .005 ? 2.5 : 1.) * smoothstep(0., .1, fade) : fade * alpha;
+    vColor = vec4(solid);
+    if (fade < .004) gl_Position = vec4(2., 2., 2., 1.);
+    return;
+  }
+
   vec4 v = uView * vec4(p, 1.);
   gl_Position = uProj * v;
   // two passes, behind and in front of the volume
@@ -315,6 +334,22 @@ void main() {
     if (T < .01) break;
   }
   o = vec4(light, 1. - T);
+}`;
+
+// Grains piled up seen from above → how much light is missing on the surface, 0..1
+export const castFragment = /* glsl */`
+precision highp float;
+in vec2 vUv; out vec4 o;
+uniform sampler2D uTex; uniform vec2 uTexel; uniform float uGain;
+void main() {
+  // a tight blur keeps the lines readable, a wide one is the penumbra of a room lamp
+  float near = 0., far = 0., wn = 0., wf = 0.;
+  for (int y = -12; y <= 12; y++) for (int x = -12; x <= 12; x++) {
+    vec2 k = vec2(x, y);
+    float a = exp(-dot(k, k) / 5.), b = exp(-dot(k, k) / 70.), s = texture(uTex, vUv + k * uTexel).r;
+    near += s * a; wn += a; far += s * b; wf += b;
+  }
+  o = vec4(vec3(1. - exp(-uGain * (.5 * near / wn + .5 * far / wf))), 1.);
 }`;
 
 export const copyFragment = /* glsl */`

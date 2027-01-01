@@ -135,9 +135,9 @@ def main():
         c.add_argument("--seed", type=int, help="another number, another orb (7)")
         c.add_argument("--shape", choices=["orb", "veil", "threads"], help="veil: ribbons of dust travelling around an empty middle; threads: thin lines fanning out of a few knots that move on their own (orb)")
         c.add_argument("--tendrils", type=float, help="long arms of dust that reach out of the orb, 0..1 (0)")
-        c.add_argument("--body", type=float, help="how solid the orb is, lower = you see through it (1)")
+        c.add_argument("--body", type=float, help="how solid the orb is, lower = you see through it; with threads, fewer and fainter lines (1)")
         c.add_argument("--ease", type=float, help="seconds of smoothing on --audio: 0 follows every hit, 0.5 and up is calm (0)")
-        c.add_argument("--shadow", type=float, help="shadow on the desk (0.34)")
+        c.add_argument("--shadow", type=float, help="how dark the shadow on the desk is; its shape is cast by the dust itself (0.34)")
         if name == "render":
             c.add_argument("--timeline", default="-6:gather", help="seconds:event list; events: gather, hatch (slow, stays half-born), agitated, burst, dissolve, idle. "
                            "Negative times happen before the clip starts. Write it as --timeline='-6:gather 2:burst'")

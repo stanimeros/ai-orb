@@ -18,6 +18,7 @@ export const PALETTES = {
 const BLOOM_LEVELS = 7;
 const MIX = [0.44, 0.38, 0.1, 0.01, 0.07]; // crust, strands, halo, embers, shockwave
 const STRANDS = 900;
+export const CAST = { size: 384, reach: 2.4 }; // the shadow picture: pixels, and orb radii from its middle to its edge
 
 function grainGeometry(count, seed) {
   const rand = mulberry32(seed);
@@ -55,7 +56,7 @@ export class Orb {
       uSqueeze: u(0), uTendrils: u(0), uReach: u(0), uBody: u(1), uVeil: u(0), uBurstAge: u(-1), uFlash: u(0), uFloor: u(2), uDensity: u(1), uJitter: u(0),
       uAmbient: u(new THREE.Vector3(1, 1, 1)), uExposeAsh: u(0.03),
       uCool: u(new THREE.Vector3()), uWarm: u(new THREE.Vector3()), uHot: u(new THREE.Vector3()),
-      uEye: u(new THREE.Vector3()), uFocal: u(1), uSide: u(0),
+      uEye: u(new THREE.Vector3()), uFocal: u(1), uSide: u(0), uCast: u(0),
       uView: u(new THREE.Matrix4()), uProj: u(new THREE.Matrix4()),
       uInvProj: u(new THREE.Matrix4()), uInvView: u(new THREE.Matrix4()), uViewProj: u(new THREE.Matrix4()),
       uStage: u(0), uBloomGain: u(0.036), uSeed: u(0), uFlip: u(0), uShock: u(0),
@@ -76,6 +77,8 @@ export class Orb {
     this.m = {
       grains: make(S.grainVertex, S.grainFragment, over),
       volume: make(S.quadVertex, S.volumeFragment, off),
+      pile: make(S.grainVertex, S.grainFragment, add),
+      cast: make(S.quadVertex, S.castFragment, off),
       over: make(S.quadVertex, S.copyFragment, over),
       add: make(S.quadVertex, S.copyFragment, add),
       down: make(S.quadVertex, S.downFragment, off),
@@ -132,6 +135,27 @@ export class Orb {
     u.uViewProj.value.multiplyMatrices(proj, view);
     u.uEye.value.setFromMatrixPosition(u.uInvView.value);
     u.uFocal.value = proj.elements[5] * this.h / 2;
+  }
+
+  /** The shadow on the surface, lit from straight above, as RGBA bytes (any channel: 0 = full light, 255 = none). */
+  cast({ params, view, proj }, pixels) {
+    const { renderer, u } = this, { size, reach } = CAST;
+    this.pile ??= new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.shade ??= new THREE.WebGLRenderTarget(size, size, { type: THREE.UnsignedByteType, depthBuffer: false });
+    this.#params(params);
+    this.#camera(view, proj);
+    renderer.setClearColor(0, 0);
+    renderer.setRenderTarget(this.pile);
+    renderer.clear();
+    u.uCast.value = reach;
+    this.grains.material = this.m.pile;
+    renderer.render(this.grains, this.camera);
+    this.grains.material = this.m.grains;
+    u.uCast.value = 0;
+    u.uTex.value = this.pile.texture; u.uTexel.value.set(1 / size, 1 / size);
+    u.uGain.value = 0.11 * 480000 / this.count;
+    this.#pass(this.m.cast, this.shade);
+    renderer.readRenderTargetPixels(this.shade, 0, 0, size, size, pixels);
   }
 
   /**

@@ -61,6 +61,7 @@ class OrbRenderer:
         self.page.goto(f"http://127.0.0.1:{self.server.server_port}/?{self.query}")
         self.page.wait_for_function("window.orbReady")
         gpu = self.page.evaluate("s => orbSetup(s)", self.setup)
+        self.cast = self.page.evaluate("orbCast")
         if "SwiftShader" in gpu:
             print("warning: Chromium is rendering without the GPU, this will be slow")
         return self
@@ -71,13 +72,16 @@ class OrbRenderer:
         self.server.shutdown()
 
     def frame(self, key, samples):
-        """samples: [(seconds, view, proj)] → premultiplied RGBA uint8, and the light the orb gives off."""
+        """samples: [(seconds, view, proj)] → premultiplied RGBA uint8, and the light the orb gives off with the shadow it casts."""
         payload = [{"t": t + self.lead, "view": v.ravel().tolist(), "proj": p.ravel().tolist()} for t, v, p in samples]
         light = self.page.evaluate("([i, s]) => orbFrame(i, s)", [key, payload])
         if key not in self.frames:
             raise ClipError(f"The orb page failed: {self.errors[-1:] or 'no pixels received'}")
         w, h = self.size
-        return np.frombuffer(self.frames.pop(key), np.uint8).reshape(h, w, 4), light
+        data, n = np.frombuffer(self.frames.pop(key), np.uint8), self.cast["size"]
+        light["shade"] = data[w * h * 4:].reshape(n, n, 4)[..., 0].astype(np.float32) / 255  # rows: z, columns: x
+        light["reach"] = self.cast["reach"]
+        return data[:w * h * 4].reshape(h, w, 4), light
 
 
 class Compositor:
@@ -95,18 +99,34 @@ class Compositor:
         rng = np.random.default_rng(1)
         noise = cv2.GaussianBlur(rng.normal(size=(h + 256, w + 256)).astype(np.float32), (0, 0), 0.7)
         self.noise = (noise / noise.std())[..., None]
-        ys, xs = np.mgrid[0:h:8, 0:w:8].astype(np.float32) + 3.5
         K = solved["K"]
-        self.rays = np.stack([(xs - K[1]) / K[0], (ys - K[2]) / K[0], np.ones_like(xs)], -1)
 
-    def _relight(self, i, light):
-        """Light the orb throws on the desk, its soft shadow, and a camera that stops down a little for it."""
+        def rays(step):
+            ys, xs = np.mgrid[0:h:step, 0:w:step].astype(np.float32) + (step - 1) / 2
+            return np.stack([(xs - K[1]) / K[0], (ys - K[2]) / K[0], np.ones_like(xs)], -1).astype(np.float32)
+        self.rays, self.fine_rays = rays(8), rays(2)
+
+    def _desk(self, i, rays):
+        """Where each ray of frame i meets the desk, in the orb's frame → (eye, directions, points)."""
         R, t, B, C, r = self.s["R"][i], self.s["t"][i], self.a["basis"], self.a["center"], self.a["radius"]
         eye = B @ (-R.T @ t - C) / r
-        d = self.rays @ (R @ B.T)
+        d = rays @ (R @ B.T).astype(np.float32)
+        k = np.where(d[..., 1] < -1e-3, (-self.a["floor"] - eye[1]) / np.minimum(d[..., 1], -1e-3), 1e4)
+        return eye, d, eye + d * k[..., None]
+
+    def _shadow(self, i, light):
+        """What is left of the room's light on the desk: the shadow of the dust itself, line by line."""
+        _, d, p = self._desk(i, self.fine_rays)
+        n, reach = len(light["shade"]), light["reach"]
+        at = lambda v: np.clip((v / reach + 1) / 2 * n - 0.5, -10, n + 10).astype(np.float32)
+        shade = cv2.remap(light["shade"], at(p[..., 0]), at(p[..., 2]), cv2.INTER_LINEAR, borderValue=0)
+        edge = np.clip((reach - np.hypot(p[..., 0], p[..., 2])) / (0.3 * reach), 0, 1)
+        return (1 - self.shadow * shade * edge * (d[..., 1] < -1e-3)).astype(np.float32)
+
+    def _relight(self, i, light):
+        """Light the orb throws on the desk, and a camera that stops down a little for it."""
+        eye, d, p = self._desk(i, self.rays)
         floor = self.a["floor"]
-        k = np.where(d[..., 1] < -1e-3, (-floor - eye[1]) / np.minimum(d[..., 1], -1e-3), 1e4)
-        p = eye + d * k[..., None]
         r2 = (p ** 2).sum(-1)
         near = np.linalg.norm(np.cross(eye, d), axis=-1) / np.linalg.norm(d, axis=-1)  # passing distance: haze on what is behind
         gain = self.spill * light["light"] * (1.3 * (floor * floor / r2) ** 1.5 * min(1.0, 2.2 / floor) + 0.10 / (1 + near ** 2))
@@ -116,7 +136,7 @@ class Compositor:
         # its own light falls around the shadow, not into it: the shadow must not come and go with the glow
         solid = min(1.0, light["form"] * 1.15) ** 2
         glow = 1 + (gain * (1 - min(1.0, 2 * self.shadow) * solid * under))[..., None] * tint
-        m = (1 - self.dim * formed) * (1 - self.shadow * solid * under)[..., None] * glow
+        m = (1 - self.dim * formed) * glow
         return m.astype(np.float32)
 
     def _shock(self, plate, i, age):
@@ -139,6 +159,7 @@ class Compositor:
         w, h = self.s["size"]
         lit = (self._shock(plate, i, light["burstAge"]).astype(np.float32) / 255) ** GAMMA
         lit *= cv2.resize(self._relight(i, light), (w, h), interpolation=cv2.INTER_LINEAR)
+        lit *= cv2.resize(self._shadow(i, light), (w, h), interpolation=cv2.INTER_LINEAR)[..., None]
         peak = lit.max(-1, keepdims=True)
         lit /= np.maximum(1, peak) ** 0.8  # keep the colour of the light on a white desk instead of clipping it
         lit = np.minimum(lit, 1) ** (1 / GAMMA)
