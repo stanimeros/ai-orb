@@ -133,9 +133,9 @@ class Compositor:
         tint = 0.5 * np.array(light["warm"]) + 0.3 * np.array(light["hot"]) + 0.2 * np.array(light["cool"])
         formed = min(1.0, light["light"])
         under = np.exp(-((p[..., 0] ** 2 + p[..., 2] ** 2) / 1.3) ** 1.4) * (d[..., 1] < -1e-3)
-        # its own light falls around the shadow, not into it: the shadow must not come and go with the glow
+        # its own light falls mostly around the shadow: the shadow must not come and go with the glow
         solid = min(1.0, light["form"] * 1.15) ** 2
-        glow = 1 + (gain * (1 - min(1.0, 2 * self.shadow) * solid * under))[..., None] * tint
+        glow = 1 + (gain * (1 - min(0.65, 2 * self.shadow) * solid * under))[..., None] * tint
         m = (1 - self.dim * formed) * glow
         return m.astype(np.float32)
 

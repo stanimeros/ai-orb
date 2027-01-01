@@ -13,7 +13,7 @@ macOS, ffmpeg, Node 20.19+.
 ./orb sim                                  # the orb in the browser
 ./orb solve clip.mov                       # find the camera's path
 ./orb preview clip.mov --desk 540,1300     # the pixel of the desk it floats over
-./orb render clip.mov --shape threads --body .1 --shadow .64
+./orb render clip.mov --shape threads --body .1 --shadow .54 --spill 4
 ```
 
 Move the phone sideways while you film, with a few objects around the spot. Everything else: `./orb render --help`.
